@@ -9,9 +9,9 @@
 
 <div align="center">
 
-![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.31+-red.svg)
-![CrewAI](https://img.shields.io/badge/CrewAI-0.28+-green.svg)
+![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)
+![Streamlit](https://img.shields.io/badge/Streamlit-latest-red.svg)
+![CrewAI](https://img.shields.io/badge/CrewAI-latest-green.svg)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
 **AI-powered study companion that generates comprehensive notes with multi-agent AI system**
@@ -82,55 +82,69 @@ QueryNotes-AI is an **intelligent learning assistant** that converts your study 
 
 ---
 
-### Installation Steps
+## Installation
 
-## Project Structure
+### Project Structure
 
 ```
 QueryNotes-AI/
-├── .env                   # GOOGLE_API_KEY=your_actual_key_here. example: GOOGLE_API_KEY=abbbbbbbbxyz (without quote)
-├── studybuddy.py          # Main Streamlit app
+├── .env                   # GOOGLE_API_KEY=your_actual_key_here (no quotes) - create this yourself
+├── QueryNotes-AI.py       # Main Streamlit app
+├── app.yaml               # Databricks Apps launch command
 ├── requirements.txt       # Python dependencies
+├── image.jpg              # Screenshot used in this README
+├── LICENSE
 └── README.md              # Documentation
-
 ```
 
 ### Requirements
 
-- Python 3.8 or higher
+- Python 3.10 - 3.13
 - Internet connection
 - Google Gemini API key (free)
-  ## Get API Key (Free)
 
-  1. Visit: https://aistudio.google.com/app/apikey
-  2. Sign in with Google account
-  3. Click "Create API Key"
-  4. Copy the key
-  5. Paste in `.env` file
+### Get an API Key (Free)
+
+1. Visit: https://aistudio.google.com/app/apikey
+2. Sign in with your Google account
+3. Click "Create API Key"
+4. Copy the key and paste it in your `.env` file
 
 ---
-## Local system
-1. Clone or download
-  ```
-  git clone https://github.com/pankpy/QueryNotes-AI.git
-  cd QueryNotes-AI
- ```
-3. Create virtual environment and activate it
-  Install dependencies
-  ```
-  pip install -r requirements.txt
-  ```
 
-3. Create .env file
-  GOOGLE_API_KEY=your_actual_key_here
+## Run Locally
 
-4. Run application
-  ```
-  streamlit run streamlit_app.py
-  ```
-5. Open browser
+1. Clone the repository
+   ```
+   git clone https://github.com/pankpy/QueryNotes-AI.git
+   cd QueryNotes-AI
+   ```
 
-  Go to: http://localhost:8501
+2. (Optional) Create and activate a virtual environment
+   ```
+   python -m venv .venv
+   # Windows
+   .venv\Scripts\activate
+   # macOS / Linux
+   source .venv/bin/activate
+   ```
+
+3. Install dependencies
+   ```
+   pip install -r requirements.txt
+   ```
+
+4. Create a `.env` file in the project folder
+   ```
+   GOOGLE_API_KEY=your_actual_key_here
+   ```
+
+5. Run the application
+   ```
+   streamlit run QueryNotes-AI.py
+   ```
+
+6. Open http://localhost:8501 in your browser. Use the **Test Connection** button to confirm your key works.
 
 ---
 
@@ -184,7 +198,7 @@ Running on Databricks
 **6. Access Your Application**
 
   Once deployment is complete, click the Running link or Open App button
-  Your Study Buddy AI application will open in a new tab
+  Your QueryNotes-AI application will open in a new tab
   Start entering questions and generating notes!
 
 ---
@@ -200,13 +214,14 @@ Running on Databricks
 **"Module not found"**
 - Run: `pip install -r requirements.txt`
 - Activate virtual environment (if using locally)
-- Check Python version (3.8+)
+- Check Python version (3.10+)
 
 **Excel upload fails**
 - Use `.xlsx` format (not `.xls`)
 - Questions in Column A
 - Start from Row 2
 - Remove empty rows
+- Only the first 50 questions are processed; the app shows a warning if you exceed this
 
 **Databricks app crash issue after sometime**
   Edit app and select
@@ -214,8 +229,6 @@ Running on Databricks
   Compute
   Large - Up to 4 vCPUs, 12 GB memory, 1 DBU/hour
 
-
----
 
 ---
 
@@ -427,8 +440,6 @@ Row 51: (Maximum 50 questions)
 - Visual diagram generation
 - Multi-language support
 - Parallel processing for faster batch operations
-
----
 
 ---
 <div align="center">
