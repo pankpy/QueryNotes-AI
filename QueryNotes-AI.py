@@ -4,17 +4,36 @@
 import streamlit as st
 import pandas as pd
 from docx import Document
-from docx.shared import RGBColor, Inches, Pt
+from docx.shared import RGBColor, Pt
 from crewai import Agent, Task, Crew, LLM
 import os
 from datetime import datetime
 import google.generativeai as genai
-from crewai import Agent, Task, Crew, Process
-import re
+from crewai import Process
 from dotenv import load_dotenv
 
 load_dotenv()
 api_key = os.getenv("GOOGLE_API_KEY")
+
+MODEL_NAME = "gemini-2.5-flash"
+MAX_QUESTIONS = 50
+
+FORMAT_INSTRUCTIONS = """Use this format:
+- Start sections with ## SECTION_NAME (e.g., ## Definition, ## Key Points, ## Example)
+- Use simple language, examples, numbered steps
+- Include relevant sections like: Definition, Explanation, Key Points, Steps, Example, Summary
+- No other markdown formatting
+
+Example format:
+## Definition
+[explanation here]
+
+## Key Points
+1. Point one
+2. Point two
+
+## Example
+[example here]"""
 
 
 def get_answer_with_crewai(user_query, gemini_llm):
@@ -53,24 +72,7 @@ def get_answer_with_crewai(user_query, gemini_llm):
         )
 
         writing_task = Task(
-            description=f"""Create student-friendly answer for: {user_query}
-
-                        Use this format:
-                        - Start sections with ## SECTION_NAME (e.g., ## Definition, ## Key Points, ## Example)
-                        - Use simple language, examples, numbered steps
-                        - Include relevant sections like: Definition, Explanation, Key Points, Steps, Example, Summary
-                        - No other markdown formatting
-                        
-                        Example format:
-                        ## Definition
-                        [explanation here]
-                        
-                        ## Key Points
-                        1. Point one
-                        2. Point two
-                        
-                        ## Example
-                        [example here]""",
+            description=f"Create student-friendly answer for: {user_query}\n\n{FORMAT_INSTRUCTIONS}",
             expected_output="Clear, comprehensive answer with sections",
             agent=writer,
             context=[research_task]
@@ -98,29 +100,13 @@ def get_answer_with_crewai(user_query, gemini_llm):
 
 def get_answer_original(user_query, api_key):
     try:
-        prompt = f"""You are an expert tutor. Question: {user_query}
-
-                    Provide clear, comprehensive answer with proper formatting.
-                    
-                    Use this format:
-                    - Start sections with ## SECTION_NAME (e.g., ## Definition, ## Key Points, ## Example)
-                    - Use simple language, examples, numbered steps
-                    - Include relevant sections like: Definition, Explanation, Key Points, Steps, Example, Summary
-                    - No other markdown formatting
-                    
-                    Example format:
-                    ## Definition
-                    [explanation here]
-                    
-                    ## Key Points
-                    1. Point one
-                    2. Point two
-                    
-                    ## Example
-                    [example here]"""
+        prompt = (
+            f"You are an expert tutor. Question: {user_query}\n\n"
+            f"Provide clear, comprehensive answer with proper formatting.\n\n{FORMAT_INSTRUCTIONS}"
+        )
 
         model = genai.GenerativeModel(
-            model_name="gemini-2.5-flash",
+            model_name=MODEL_NAME,
             generation_config={"temperature": 0.1}
         )
         response = model.generate_content(prompt)
@@ -139,29 +125,16 @@ def format_answer_in_doc(doc, answer_text):
         if not line:
             continue
 
-        # Check if line is a section header (## Header or ### Header)
-        if line.startswith('###'):
-            header_text = line.replace('###', '').strip()
-            # Remove ** markers
-            header_text = header_text.replace('**', '')
-            p = doc.add_paragraph()
-            run = p.add_run(header_text)
-            run.bold = True
-            run.font.size = Pt(12)
-            run.font.color.rgb = RGBColor(76, 132, 234)
-        elif line.startswith('##'):
-            header_text = line.replace('##', '').strip()
-            # Remove ** markers
-            header_text = header_text.replace('**', '')
-            p = doc.add_paragraph()
-            run = p.add_run(header_text)
+        if line.startswith('#'):
+            # Section header (## Header or ### Header)
+            header_text = line.lstrip('#').strip().replace('**', '')
+            run = doc.add_paragraph().add_run(header_text)
             run.bold = True
             run.font.size = Pt(12)
             run.font.color.rgb = RGBColor(76, 132, 234)
         else:
             # Regular text - remove bold markers
-            clean_line = line.replace('**', '')
-            doc.add_paragraph(clean_line)
+            doc.add_paragraph(line.replace('**', ''))
 
 
 def generate_docx(questions, use_crewai, api_key, gemini_llm):
@@ -232,28 +205,13 @@ def generate_docx(questions, use_crewai, api_key, gemini_llm):
             fail_run = fail_para.add_run(f"Q{q_num}: {q_text[:50]}... - {error}")
             fail_run.font.color.rgb = RGBColor(244, 67, 54)
 
-    # Auto-save file in current directory
-    if os.path.exists("/app/python/source_code/"): # removed info message from this portion 
-        filename = f"Study_Notes_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
-        
-        # Save in current working directory
-        doc.save(filename)
-        
-        # Show save location
+    # Save in current working directory
+    filename = f"Study_Notes_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+    doc.save(filename)
 
-        full_path = os.path.abspath(filename)
-
-    else:
-        filename = f"Study_Notes_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
-        
-        # Save in current working directory
-        doc.save(filename)
-        
-        # Show save location
-
-        full_path = os.path.abspath(filename)
-        progress_placeholder.info(f"📁 File saved: {full_path}")
-
+    # Only show the local path when running outside the hosted app
+    if not os.path.exists("/app/python/source_code/"):
+        progress_placeholder.info(f"📁 File saved: {os.path.abspath(filename)}")
 
     return filename, successfully_processed, len(failed_questions)
 
@@ -370,25 +328,22 @@ st.markdown("""
 left_col, right_col = st.columns([2, 1], gap="medium")
 
 with left_col:
-    GEMINI_LLM = None
-
-    try:
-        if api_key:
-            GEMINI_LLM = LLM(model="gemini/gemini-2.5-flash", temperature=0.1, api_key=api_key)
-    except:
-        pass
-
     if not api_key:
         st.warning("Please save gemini API key in .env to continue.")
         st.stop()
 
-    if api_key:
-        try:
-            genai.configure(api_key=api_key)
-            os.environ["GOOGLE_API_KEY"] = api_key
-        except Exception as e:
-            st.error(f"❌ Error: {e}")
-            st.stop()
+    GEMINI_LLM = None
+    try:
+        GEMINI_LLM = LLM(model=f"gemini/{MODEL_NAME}", temperature=0.1, api_key=api_key)
+    except Exception as e:
+        st.warning(f"⚠️ Multi-Agent AI unavailable: {e}")
+
+    try:
+        genai.configure(api_key=api_key)
+        os.environ["GOOGLE_API_KEY"] = api_key
+    except Exception as e:
+        st.error(f"❌ Error: {e}")
+        st.stop()
 
     st.markdown("### ✍️ Enter Your Study Questions")
 
@@ -401,17 +356,15 @@ with left_col:
             placeholder="What is photosynthesis?\nExplain Newton's laws of motion\nDescribe the water cycle\nWhat is the structure of an atom?\n\n\nOne question per row",
             label_visibility="collapsed"
         )
-        if text_questions:
-            q_count = len([q for q in text_questions.strip().split('\n') if q.strip()])
-            # st.success(f"✅ {q_count} Questions Ready")
 
     with tab2:
         st.markdown("""
-            <div class="info-box">
+            <div class="info-card">
             <strong>📌 Excel Format:</strong><br>
             • Put all questions in <strong>Column A</strong><br>
             • Start from <strong>Row 2</strong> (Row 1 can be header)<br>
             • One question per row<br>
+            </div>
             """, unsafe_allow_html=True)
 
         uploaded_file = st.file_uploader(
@@ -438,21 +391,12 @@ with left_col:
         except Exception as e:
             st.error(f"❌ Excel error: {e}")
 
-    questions = questions[:50]
+    if len(questions) > MAX_QUESTIONS:
+        st.warning(f"⚠️ Only the first {MAX_QUESTIONS} questions will be processed ({len(questions)} provided).")
+        questions = questions[:MAX_QUESTIONS]
 
     if st.button("🚀 Generate My Study Notes Now!", use_container_width=True):
-        try:
-            model = genai.GenerativeModel(model_name="gemini-2.5-flash")
-            response = model.generate_content("Say 'OK'")
-            # st.success("✅ Connection OK!")
-        except Exception as e:
-            st.error(f"❌ Failed: {e}")
-            st.stop()
-
-        
-        if not api_key:
-            st.warning("⚠️ Please enter your Gemini API key")
-        elif not questions:
+        if not questions:
             st.warning("⚠️ Please enter or upload questions")
         else:
             progress_placeholder = st.empty()
@@ -511,14 +455,12 @@ with right_col:
     </div>
     """, unsafe_allow_html=True)
 
-    if api_key:
-        if st.button("🔍 Test Connection", use_container_width=True):
-            try:
-                model = genai.GenerativeModel(model_name="gemini-2.5-flash")
-                response = model.generate_content("Say 'OK'")
-                st.success("✅ Connection OK!")
-            except Exception as e:
-                st.error(f"❌ Failed: {e}")
+    if st.button("🔍 Test Connection", use_container_width=True):
+        try:
+            genai.GenerativeModel(model_name=MODEL_NAME).generate_content("Say 'OK'")
+            st.success("✅ Connection OK!")
+        except Exception as e:
+            st.error(f"❌ Failed: {e}")
 
 st.markdown(
     "<p style='text-align: center; color: #666; font-size: 0.8rem;'>Made with ❤️ for students | Study Smart, Not Hard</p>",

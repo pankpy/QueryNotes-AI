@@ -1,26 +1,7 @@
-altair
-chromadb
 crewai
-# crewai[google-genai]
-# databricks-connect
-instructor
-ipython
-langchain-core
-litellm
-openai
+google-generativeai
 openpyxl
 pandas
-pdfplumber
 python-docx
 python-dotenv
-pyvis
 streamlit
-uvicorn
-matplotlib 
-pillow
-websockets
-# google-generativeai
-# google-cloud-aiplatform
-# google-cloud-bigquery
-# google-cloud-storage
-
