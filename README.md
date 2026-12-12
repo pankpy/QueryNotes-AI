@@ -11,7 +11,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)
 ![Streamlit](https://img.shields.io/badge/Streamlit-latest-red.svg)
-![CrewAI](https://img.shields.io/badge/CrewAI-latest-green.svg)
+![LangGraph](https://img.shields.io/badge/LangGraph-latest-green.svg)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
 **AI-powered study companion that generates comprehensive notes with multi-agent AI system**
