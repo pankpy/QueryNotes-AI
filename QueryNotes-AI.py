@@ -1,16 +1,16 @@
-# pip install crewai langchain-google-genai google-generativeai python-docx pandas openpyxl
+# pip install langgraph langchain-google-genai python-docx pandas openpyxl python-dotenv streamlit
 
 
 import streamlit as st
 import pandas as pd
 from docx import Document
 from docx.shared import RGBColor, Pt
-from crewai import Agent, Task, Crew, LLM
 import os
 from datetime import datetime
-import google.generativeai as genai
-from crewai import Process
+from typing import TypedDict
 from dotenv import load_dotenv
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.graph import StateGraph, START, END
 
 load_dotenv()
 api_key = os.getenv("GOOGLE_API_KEY")
@@ -36,83 +36,73 @@ Example format:
 [example here]"""
 
 
-def get_answer_with_crewai(user_query, gemini_llm):
-    try:
-        researcher = Agent(
-            role="Research Specialist",
-            goal="Analyze questions and identify key concepts",
-            backstory="Expert tutor who identifies learning needs.",
-            verbose=False,
-            allow_delegation=False,
-            llm=gemini_llm
-        )
-
-        writer = Agent(
-            role="Content Writer",
-            goal="Create clear, student-friendly explanations with proper formatting",
-            backstory="Skilled educator who explains concepts simply with clear section headers.",
-            verbose=False,
-            allow_delegation=False,
-            llm=gemini_llm
-        )
-
-        quality_checker = Agent(
-            role="Quality Checker",
-            goal="Ensure accuracy and completeness",
-            backstory="Experienced teacher ensuring study material quality.",
-            verbose=False,
-            allow_delegation=False,
-            llm=gemini_llm
-        )
-
-        research_task = Task(
-            description=f"Analyze: {user_query}\n\nIdentify key concepts.",
-            expected_output="Analysis of concepts",
-            agent=researcher
-        )
-
-        writing_task = Task(
-            description=f"Create student-friendly answer for: {user_query}\n\n{FORMAT_INSTRUCTIONS}",
-            expected_output="Clear, comprehensive answer with sections",
-            agent=writer,
-            context=[research_task]
-        )
-
-        quality_task = Task(
-            description="Review answer for clarity, accuracy, format. Ensure student-ready.",
-            expected_output="Polished final answer",
-            agent=quality_checker,
-            context=[writing_task]
-        )
-
-        crew = Crew(
-            agents=[researcher, writer, quality_checker],
-            tasks=[research_task, writing_task, quality_task],
-            process=Process.sequential,
-            verbose=False
-        )
-
-        result = crew.kickoff()
-        return result.raw if hasattr(result, 'raw') else str(result)
-    except Exception as e:
-        return f"Error: {str(e)}"
+def _text(response):
+    """Return plain text from a LangChain chat response."""
+    content = response.content
+    if isinstance(content, list):
+        return "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content)
+    return content
 
 
-def get_answer_original(user_query, api_key):
-    try:
+class NotesState(TypedDict):
+    question: str
+    analysis: str
+    draft: str
+    final: str
+
+
+def build_multi_agent_graph(llm):
+    """LangGraph pipeline: researcher -> writer -> quality checker."""
+
+    def researcher(state: NotesState):
         prompt = (
-            f"You are an expert tutor. Question: {user_query}\n\n"
-            f"Provide clear, comprehensive answer with proper formatting.\n\n{FORMAT_INSTRUCTIONS}"
+            "You are an expert tutor who identifies learning needs.\n\n"
+            f"Analyze this question and identify the key concepts:\n{state['question']}"
         )
+        return {"analysis": _text(llm.invoke(prompt))}
 
-        model = genai.GenerativeModel(
-            model_name=MODEL_NAME,
-            generation_config={"temperature": 0.1}
+    def writer(state: NotesState):
+        prompt = (
+            "You are a skilled educator who explains concepts simply with clear section headers.\n\n"
+            f"Question: {state['question']}\n\n"
+            f"Key concepts identified:\n{state['analysis']}\n\n"
+            f"Create a clear, student-friendly answer.\n\n{FORMAT_INSTRUCTIONS}"
         )
-        response = model.generate_content(prompt)
-        return response.text
-    except Exception as e:
-        return f"Error: {str(e)}"
+        return {"draft": _text(llm.invoke(prompt))}
+
+    def quality_checker(state: NotesState):
+        prompt = (
+            "You are an experienced teacher ensuring study material quality.\n\n"
+            f"Question: {state['question']}\n\n"
+            f"Draft answer:\n{state['draft']}\n\n"
+            "Review the draft for clarity, accuracy and completeness, fix any problems, "
+            "and return only the polished final answer in the same format.\n\n"
+            f"{FORMAT_INSTRUCTIONS}"
+        )
+        return {"final": _text(llm.invoke(prompt))}
+
+    graph = StateGraph(NotesState)
+    graph.add_node("researcher", researcher)
+    graph.add_node("writer", writer)
+    graph.add_node("quality_checker", quality_checker)
+    graph.add_edge(START, "researcher")
+    graph.add_edge("researcher", "writer")
+    graph.add_edge("writer", "quality_checker")
+    graph.add_edge("quality_checker", END)
+    return graph.compile()
+
+
+def get_answer_multi_agent(user_query, graph):
+    result = graph.invoke({"question": user_query, "analysis": "", "draft": "", "final": ""})
+    return result["final"]
+
+
+def get_answer_single(user_query, llm):
+    prompt = (
+        f"You are an expert tutor. Question: {user_query}\n\n"
+        f"Provide clear, comprehensive answer with proper formatting.\n\n{FORMAT_INSTRUCTIONS}"
+    )
+    return _text(llm.invoke(prompt))
 
 
 def format_answer_in_doc(doc, answer_text):
@@ -137,7 +127,7 @@ def format_answer_in_doc(doc, answer_text):
             doc.add_paragraph(line.replace('**', ''))
 
 
-def generate_docx(questions, use_crewai, api_key, gemini_llm):
+def generate_docx(questions, use_multi_agent, llm, graph):
     """Generate docx with error handling that saves progress"""
     doc = Document()
     doc.add_heading('Study Notes - QueryNotes-AI', 0)
@@ -159,11 +149,10 @@ def generate_docx(questions, use_crewai, api_key, gemini_llm):
 
             # Generate answer
             try:
-                answer = get_answer_with_crewai(question, gemini_llm) if use_crewai else get_answer_original(
-                    question, api_key)
+                answer = get_answer_multi_agent(question, graph) if use_multi_agent else get_answer_single(question, llm)
                 
                 # Update progress in same location (CHANGE 1)
-                progress_placeholder.success(f"✅ Q{i + 1}/{len(questions)} completed {'(Multi-Agent)' if use_crewai else ''}")
+                progress_placeholder.success(f"✅ Q{i + 1}/{len(questions)} completed {'(Multi-Agent)' if use_multi_agent else ''}")
 
                 # Add formatted answer
                 doc.add_paragraph("Answer:")
@@ -350,15 +339,9 @@ with left_col:
         st.warning("Please save gemini API key in .env to continue.")
         st.stop()
 
-    GEMINI_LLM = None
     try:
-        GEMINI_LLM = LLM(model=f"gemini/{MODEL_NAME}", temperature=0.1, api_key=api_key)
-    except Exception as e:
-        st.warning(f"⚠️ Multi-Agent AI unavailable: {e}")
-
-    try:
-        genai.configure(api_key=api_key)
-        os.environ["GOOGLE_API_KEY"] = api_key
+        llm = ChatGoogleGenerativeAI(model=MODEL_NAME, temperature=0.1, google_api_key=api_key)
+        agent_graph = build_multi_agent_graph(llm)
     except Exception as e:
         st.error(f"❌ Error: {e}")
         st.stop()
@@ -393,7 +376,7 @@ with left_col:
         if uploaded_file:
             st.info("✅ File uploaded successfully")
 
-    use_crewai = st.checkbox("🤖 Multi-Agent AI", value=False, help="Use 3 AI agents for better answers. For fast processing, uncheck this box.")
+    use_multi_agent = st.checkbox("🤖 Multi-Agent AI", value=False, help="Use 3 AI agents for better answers. For fast processing, uncheck this box.")
     # Parse Questions
     questions = []
     if text_questions:
@@ -421,7 +404,7 @@ with left_col:
 
             try:
                 with st.spinner("🤖 Generating study notes..."):
-                    output_file, success_count, fail_count = generate_docx(questions, use_crewai, api_key, GEMINI_LLM)
+                    output_file, success_count, fail_count = generate_docx(questions, use_multi_agent, llm, agent_graph)
 
                 if fail_count == 0:
                     st.balloons()
@@ -475,7 +458,7 @@ with right_col:
 
     if st.button("🔍 Test Connection", use_container_width=True):
         try:
-            genai.GenerativeModel(model_name=MODEL_NAME).generate_content("Say 'OK'")
+            llm.invoke("Say 'OK'")
             st.success("✅ Connection OK!")
         except Exception as e:
             st.error(f"❌ Failed: {e}")

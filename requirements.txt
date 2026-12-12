@@ -1,5 +1,5 @@
-crewai[google-genai]
-google-generativeai
+langgraph
+langchain-google-genai
 openpyxl
 pandas
 python-docx
