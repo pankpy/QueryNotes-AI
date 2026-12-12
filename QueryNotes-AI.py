@@ -260,7 +260,26 @@ def apply_theme(theme: str):
     st.markdown(f"""
     <style>
         .main > div {{padding-top: 1rem;}}
-        .block-container {{padding-top: 1rem; padding-bottom: 1rem;}}
+        .block-container {{padding-top: 4.5rem; padding-bottom: 1rem;}}
+
+        /* Top nav bar: themed background, theme radio on the left, title centered */
+        header[data-testid="stHeader"] {{
+            background: {header_bg};
+            height: 3.5rem;
+            box-shadow: 0 2px 8px {shadow_color};
+        }}
+        header[data-testid="stHeader"] * {{color: white !important;}}
+        .st-key-theme_choice {{
+            position: fixed; top: 0.6rem; left: 1rem;
+            width: auto; z-index: 1000003;
+        }}
+        .st-key-theme_choice p, .st-key-theme_choice label {{color: white !important;}}
+        .nav-title {{
+            position: fixed; top: 0; left: 0; right: 0; height: 3.5rem;
+            display: flex; align-items: center; justify-content: center;
+            color: white; font-size: 1.25rem; font-weight: 700;
+            z-index: 1000001; pointer-events: none;
+        }}
         h1 {{font-size: 1.8rem !important; margin-bottom: 0.3rem !important;}}
         h2 {{font-size: 1.3rem !important; margin-top: 0.5rem !important;}}
         h3 {{font-size: 1.1rem !important; margin: 0.3rem 0 !important;}}
@@ -305,25 +324,24 @@ def apply_theme(theme: str):
 
 
 # --- THEME SELECTOR (UI) ---
+# Rendered in the top nav bar via CSS (see apply_theme)
 theme_choice = st.radio(
     "🎨 Choose Theme:",
     ["blue", "green", "red"],
     index=0,
-    horizontal=True
+    horizontal=True,
+    key="theme_choice",
+    label_visibility="collapsed"
 )
 
 # --- APPLY SELECTED THEME ---
 apply_theme(theme_choice)
 
-# --- HEADER ---
+# --- HEADER (shown in the top nav bar) ---
 st.markdown("""
-<div class="compact-header">
-    <h1>📚 QueryNotes-AI - Learning Assistant</h1>
-    <p style="margin:0; font-size:0.9rem; opacity:0.95;">
-        Create Study Notes with AI | Powered by Google Gemini & Multi-Agent AI
-    </p>
-</div>
+<div class="nav-title">📚 QueryNotes-AI - Learning Assistant</div>
 """, unsafe_allow_html=True)
+st.caption("Create Study Notes with AI | Powered by Google Gemini & Multi-Agent AI")
 
 left_col, right_col = st.columns([2, 1], gap="medium")
 
