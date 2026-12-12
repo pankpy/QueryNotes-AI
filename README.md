@@ -88,7 +88,7 @@ QueryNotes-AI is an **intelligent learning assistant** that converts your study 
 
 ```
 QueryNotes-AI/
-├── .env                   # GOOGLE_API_KEY=your_actual_key_here (no quotes) - create this yourself
+├── .env.example           # Template - copy to .env and add your key (.env is git-ignored)
 ├── QueryNotes-AI.py       # Main Streamlit app
 ├── app.yaml               # Databricks Apps launch command
 ├── requirements.txt       # Python dependencies
@@ -134,7 +134,7 @@ QueryNotes-AI/
    pip install -r requirements.txt
    ```
 
-4. Create a `.env` file in the project folder
+4. Create a `.env` file in the project folder (copy `.env.example`)
    ```
    GOOGLE_API_KEY=your_actual_key_here
    ```
